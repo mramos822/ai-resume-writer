@@ -87,7 +87,7 @@ export default function ApplyWorkspace({ job, profileId }: { job: JobListing; pr
   const { tr, locale } = useT();
   const router = useRouter();
   const toast = useToast();
-  const { activeProfile: draft, updateSkills, updateSkillGroups: setSkillGroups, updateCertifications, updateLanguages, updateAccentColor, updateFillPage, updatePageGoal, updateCareerObjective, updateJobTitle, setJobHistory, updateSkillLevels, updateSkillGroups, setEducation, updateInterests, updateProjectEntry, updateInternshipEntry } = useProfile();
+  const { activeProfile: draft, updateSkills, updateSkillGroups: setSkillGroups, updateCertifications, updateLanguages, updateAccentColor, updateFillPage, updatePageGoal, updateCareerObjective, updateJobTitle, setJobHistory, updateSkillLevels, updateSkillGroups, setEducation, updateInterests, setProjects, updateInternshipEntry } = useProfile();
 
   const [step, setStep] = useState<"fit" | "edit" | "review">("fit");
   // on a phone the page shows ONE of its two sides at a time, like the resume builder: what is being edited, or the live preview
@@ -123,7 +123,7 @@ export default function ApplyWorkspace({ job, profileId }: { job: JobListing; pr
     updateLanguages(p.languages ?? []);
     updateInterests(p.interests ?? []);
     updateCertifications(p.certifications ?? []);
-    (p.projects ?? []).forEach((x) => updateProjectEntry(x.id, x));
+    setProjects(p.projects ?? []);
     (p.internships ?? []).forEach((x) => updateInternshipEntry(x.id, x));
   };
   const applyFieldsRef = useRef(applyFields);

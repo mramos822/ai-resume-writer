@@ -88,6 +88,7 @@ export interface ProfileData {
   /** How long the person wants the resume: "one" page (the default), "two" pages, or "any" (it does not matter). Only some looks can run to two pages. */
   pageGoal?: "one" | "two" | "any";
   sectionOrder?: string[]; // order of the resume sections chosen by the person (see lib/sectionOrder)
+  customJobOrder?: boolean; // the person put the jobs in an order of their own: nothing sorts them by date
   /** the level the person confirmed: "entry", "junior", "mid" or "senior" (see lib/experienceLevel) */
   experienceLevel?: "entry" | "junior" | "mid" | "senior";
   links?: LinkEntry[]; // LinkedIn, GitHub, portfolio…
@@ -130,6 +131,8 @@ export interface ProfileContextType {
   updateJobTitle: (jobTitle: string) => void; // Added updateJobTitle
   updatePhoto: (photo: string) => void; // "" removes the photo
   setJobHistory: (jobs: JobEntry[]) => void; // replaces the whole list in one update
+  updateCustomJobOrder: (on: boolean) => void;
+  setProjects: (list: ProjectEntry[]) => void; // same, for projects
   setEducation: (list: EducationEntry[]) => void; // same, for schools
   updateLanguages: (list: LanguageEntry[]) => void;
   updateSkillLevels: (levels: SkillLevels) => void;
@@ -455,6 +458,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         updateJobTitle: (jt) => updateField("jobTitle", jt), // Implemented updateJobTitle
         updatePhoto: (ph) => updateField("photo", ph),
         setJobHistory: (jobs) => updateField("jobHistory", jobs),
+        updateCustomJobOrder: (on) => updateField("customJobOrder", on),
+        setProjects: (list) => updateField("projects", list),
         setEducation: (list) => updateField("education", list),
         updateLanguages: (list) => updateField("languages", list),
         updateSkillLevels: (lv) => updateField("skillLevels", lv),
@@ -587,6 +592,8 @@ export function ProfileDraftProvider({ initial, children }: { initial: ProfileDa
     updateJobTitle: (jt) => set("jobTitle", jt),
     updatePhoto: (ph) => set("photo", ph),
     setJobHistory: (l) => set("jobHistory", l),
+    updateCustomJobOrder: (on) => set("customJobOrder", on),
+    setProjects: (l) => set("projects", l),
     setEducation: (l) => set("education", l),
     updateLanguages: (l) => set("languages", l),
     updateSkillLevels: (lv) => set("skillLevels", lv),

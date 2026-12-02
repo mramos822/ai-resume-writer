@@ -71,6 +71,8 @@ import { normalizeBullets } from "@/lib/bullets";
 import type { SkillLevels } from "@/lib/skillLevels";
 import { cleanSkillGroups, type SkillGroups } from "@/lib/skillGroups";
 import SkillGroupsEditor from "@/components/skillGroupsEditor";
+import { SortableCard, SortableChip, SortableList, arrayMove as moveItem } from "@/components/sortable";
+import { isNewestFirst } from "@/lib/reviewRubric";
 import AccentPicker, { FillPageSwitch } from "@/components/accentPicker";
 import type { LanguageEntry } from "@/lib/languages";
 import MonthPicker from "@/components/monthPicker";
@@ -442,6 +444,7 @@ export default function Onboarding({ embedded = false, opened }: { embedded?: bo
     updatePageGoal,
     updateSectionOrder,
     setJobHistory,
+    updateCustomJobOrder,
     deleteJobEntry,
     setEducation,
     deleteEducationEntry,
@@ -1157,6 +1160,11 @@ export default function Onboarding({ embedded = false, opened }: { embedded?: bo
     setEdus((prev) => [...prev, fresh]);
     setOpenEduId(fresh.id);
   };
+  // jobs can be put in any order; while it is not the order of the dates, nothing sorts them back (review, resume for a job)
+  const reorderJobs = (next: JobDraft[]) => {
+    setJobs(next);
+    updateCustomJobOrder(!isNewestFirst(next));
+  };
   const addJob = () => {
     const fresh = blankJob();
     setJobs((prev) => [...prev, fresh]);
@@ -1298,10 +1306,10 @@ export default function Onboarding({ embedded = false, opened }: { embedded?: bo
             <p className="mt-2 text-muted-foreground">{tr("Pick from the list or type your own. Aim for at least three.")}</p>
             <div className="mt-8">
               <SkillInput draft={skillDraft} onDraftChange={setSkillDraft} skills={skills} onAdd={addSkill} autoFocus />
+              <SortableList ids={skills} layout="wrap" onMove={(from, to) => setSkills((prev) => moveItem(prev, from, to))}>
               <ul className="mt-5 flex flex-wrap gap-2">
                 {skills.map((s) => (
-                  <li key={s} className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm">
-                    {s}
+                  <SortableChip key={s} id={s} label={s} className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm">
                     <button
                       aria-label={tr("Remove {s}", { s })}
                       onClick={() => {
@@ -1313,9 +1321,10 @@ export default function Onboarding({ embedded = false, opened }: { embedded?: bo
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
-                  </li>
+                  </SortableChip>
                 ))}
               </ul>
+              </SortableList>
             </div>
             <SkillLevelPicker skills={skills} levels={skillLevels} onChange={setSkillLevels} template={template} />
             <SkillGroupsEditor skills={skills} groups={skillGroups} onChange={setSkillGroups} />
@@ -1340,6 +1349,7 @@ export default function Onboarding({ embedded = false, opened }: { embedded?: bo
           <Block reviewing={reviewing} id="job" title="Professional experience">
             <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">{tr("Professional experience")}</h1>
             <p className="mt-2 text-muted-foreground">{tr("Add every job you have had, most recent first. Tap a job to show or hide its details. No experience yet? Skip this step.")}</p>
+            <SortableList ids={jobs.map((j) => j.id)} onMove={(from, to) => reorderJobs(moveItem(jobs, from, to))}>
             <ul className="mt-5 space-y-2.5">
               <AnimatePresence initial={false}>
               {jobs.map((j, idx) => {
@@ -1347,21 +1357,29 @@ export default function Onboarding({ embedded = false, opened }: { embedded?: bo
                 const dates = formatPeriod({ startDate: j.startDate, endDate: j.endDate, current: j.current }, " – ");
                 const n = toBullets(j.description).length;
                 return (
+                  // no `layout` here: the drag moves the card, and a second animation of the same move would make it jump
                   <motion.li
                     key={j.id}
-                    layout="position"
                     initial={{ opacity: 0, y: 14, scale: 0.98 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, x: -24, scale: 0.97 }}
                     transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                    className={`overflow-hidden rounded-xl border bg-card transition-colors duration-300 ${isOpen ? "border-blue-500/50 shadow-lg shadow-blue-600/5" : "hover:border-blue-500/30"}`}
                   >
+                    <SortableCard
+                      id={j.id}
+                      title={j.title.trim() || tr("New job")}
+                      disabled={jobs.length < 2}
+                      className={`overflow-hidden rounded-xl border bg-card transition-colors duration-300 ${isOpen ? "border-blue-500/50 shadow-lg shadow-blue-600/5" : "hover:border-blue-500/30"}`}
+                    >
+                    {(handle) => (
+                    <>
                     <div className="flex items-center pr-2">
+                      {handle}
                       <button
                         type="button"
                         aria-expanded={isOpen}
                         onClick={() => setOpenJobId(isOpen ? "none" : j.id)}
-                        className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 text-left"
+                        className={`flex min-w-0 flex-1 items-center gap-3 py-3.5 pr-4 text-left ${handle ? "pl-2" : "pl-4"}`}
                       >
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-blue-600">
                           {idx + 1}
@@ -1431,11 +1449,15 @@ export default function Onboarding({ embedded = false, opened }: { embedded?: bo
                       </motion.div>
                     )}
                     </AnimatePresence>
+                    </>
+                    )}
+                    </SortableCard>
                   </motion.li>
                 );
               })}
               </AnimatePresence>
             </ul>
+            </SortableList>
 
             <button
               type="button"

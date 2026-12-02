@@ -169,7 +169,9 @@ export async function POST(req: Request) {
       // the skills are written the way the posting asks for them ("GitHub Actions" shows as "GitHub" for a job that asks for GitHub)
       if (tailored.skills?.length) tailored.skills = simplifyForPosting(tailored.skills, postingText);
       const bulletsById = (raw.bullets && typeof raw.bullets === "object" ? raw.bullets : {}) as Record<string, unknown>;
-      tailored.jobHistory = newestFirst(
+      // newest first, unless the person chose the order of their jobs
+      const inOrder = base.customJobOrder ? <T,>(l: T[]) => l : newestFirst;
+      tailored.jobHistory = inOrder(
         (base.jobHistory ?? []).map((j) => {
           const b = (Array.isArray(bulletsById[j.id]) ? (bulletsById[j.id] as unknown[]) : [])
             .map((x) => str(x, 200))

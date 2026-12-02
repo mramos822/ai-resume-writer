@@ -156,10 +156,15 @@ const POINTS: Record<Verdict, number> = { pass: 1, partial: 0.5, fail: 0 };
 const WEAK = /^(responsible for|helped with|worked on|duties included|tasked with|in charge of|i\s)/i;
 
 const bulletsOf = (j: JobEntry) => (j.accomplishments ?? []).map((b) => b.trim()).filter(Boolean);
-const startKey = (j: JobEntry) => (/^\d{4}-\d{2}$/.test(j.startDate ?? "") ? j.startDate : "");
+const startKey = (j: { startDate?: string }) => (/^\d{4}-\d{2}$/.test(j.startDate ?? "") ? j.startDate! : "");
+
+/** True when the jobs are already listed from the most recent to the oldest. */
+export function isNewestFirst(jobs: { startDate?: string }[]): boolean {
+  return newestFirst(jobs).every((j, i) => j === jobs[i]);
+}
 
 /** Jobs from the most recent to the oldest by start date (jobs without a date keep the order they were listed in). */
-export function newestFirst(jobs: JobEntry[]): JobEntry[] {
+export function newestFirst<T extends { startDate?: string }>(jobs: T[]): T[] {
   return jobs
     .map((j, i) => ({ j, i }))
     .sort((a, b) => {
@@ -296,7 +301,7 @@ function evalAuto(id: string, p: ProfileData, fit?: PageFit | null, template = "
     }
     case "chronology": {
       const list = p.jobHistory ?? [];
-      if (list.length < 2 || list.some((j) => !startKey(j))) return null;
+      if (p.customJobOrder || list.length < 2 || list.some((j) => !startKey(j))) return null; // an order chosen by the person is not held against them
       const sorted = newestFirst(list);
       const inOrder = list.every((j, i) => j.id === sorted[i].id);
       return inOrder ? { verdict: "pass", reason: "Newest job first." } : { verdict: "fail", reason: "Jobs are not ordered from newest to oldest." };

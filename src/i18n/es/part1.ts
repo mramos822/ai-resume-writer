@@ -374,6 +374,7 @@ export const PART1: Record<string, string> = {
   "Drag & drop PDF, DOCX, TXT, or MD (max 10 MB)": "Arrastra y suelta PDF, DOCX, TXT o MD (máx. 10 MB)",
   "Drag a skill to reorder them. The first ones are the ones recruiters see first.": "Arrastra una habilidad para reordenarlas. Las primeras son las que los reclutadores ven primero.",
   "Drag to move this section": "Arrastra para mover esta sección",
+  "Drag to change the order": "Arrastra para cambiar el orden",
   "Drag your resume here, or click to choose": "Arrastra tu currículum aquí o haz clic para elegirlo",
   "Drop files here": "Suelta los archivos aquí",
   "Drop it here": "Suéltalo aquí",

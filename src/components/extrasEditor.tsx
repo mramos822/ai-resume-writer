@@ -9,6 +9,7 @@ import { normalizeBullets, toBullets } from "@/lib/bullets";
 import type { LanguageEntry } from "@/lib/languages";
 import LanguagePicker from "@/components/languagePicker";
 import JobDescriptionEditor from "@/components/jobDescriptionEditor";
+import { SortableCard, SortableList, arrayMove } from "@/components/sortable";
 import MonthPicker from "@/components/monthPicker";
 import SuggestInput from "@/components/suggestInput";
 import { Input } from "@/components/ui/input";
@@ -48,8 +49,13 @@ function Entry({
   onToggle,
   onRemove,
   removeLabel,
+  sortId,
+  sortable,
   children,
 }: {
+  /** given for the entries that can be reordered; `sortable` is false while there is only one */
+  sortId?: string;
+  sortable?: boolean;
   title: string;
   summary: string;
   open: boolean;
@@ -59,10 +65,12 @@ function Entry({
   children: React.ReactNode;
 }) {
   const { tr } = useT();
-  return (
-    <li className={`overflow-hidden rounded-xl border bg-card transition-shadow ${open ? "shadow-md ring-1 ring-blue-500/30" : "hover:shadow-sm"}`}>
+  const card = `overflow-hidden rounded-xl border bg-card transition-shadow ${open ? "shadow-md ring-1 ring-blue-500/30" : "hover:shadow-sm"}`;
+  const body = (handle: React.ReactNode) => (
+    <>
       <div className="flex items-center pr-2">
-        <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 text-left">
+        {handle}
+        <button type="button" aria-expanded={open} onClick={onToggle} className={`flex min-w-0 flex-1 items-center gap-3 py-3.5 pr-4 text-left ${handle ? "pl-2" : "pl-4"}`}>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold">{tr(title)}</span>
             {summary && <span className="block truncate text-xs text-muted-foreground">{tr(summary)}</span>}
@@ -84,7 +92,13 @@ function Entry({
           </motion.div>
         )}
       </AnimatePresence>
-    </li>
+    </>
+  );
+  if (!sortId) return <li className={card}>{body(null)}</li>;
+  return (
+    <SortableCard id={sortId} as="li" title={title} disabled={!sortable} className={card}>
+      {body}
+    </SortableCard>
   );
 }
 
@@ -155,6 +169,7 @@ export default function ExtrasEditor({
     addProjectEntry,
     updateProjectEntry,
     deleteProjectEntry,
+    setProjects,
     addInternshipEntry,
     updateInternshipEntry,
     deleteInternshipEntry,
@@ -222,10 +237,13 @@ export default function ExtrasEditor({
       {/* ---------- projects ---------- */}
       {show("projects") && (
       <Section title={tr("Projects")} hint="Class, personal or open-source projects. Great when you have little work experience.">
+        <SortableList ids={projects.map((x) => x.id)} onMove={(from, to) => setProjects(arrayMove(projects, from, to))}>
         <ul className="space-y-3">
           {projects.map((pr) => (
             <Entry
               key={pr.id}
+              sortId={pr.id}
+              sortable={projects.length > 1}
               title={pr.name || tr("New project")}
               summary={period(pr.startDate, pr.endDate, pr.current)}
               open={openId === pr.id}
@@ -279,6 +297,7 @@ export default function ExtrasEditor({
             </Entry>
           ))}
         </ul>
+        </SortableList>
         <AddButton
           onClick={() =>
             addProjectEntry({ name: "", description: "", link: "", technologies: [], startDate: "", endDate: "", current: false, accomplishments: [] })
