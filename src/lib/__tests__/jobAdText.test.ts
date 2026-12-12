@@ -108,3 +108,15 @@ describe("a page with no data of its own", () => {
     expect(text).toContain("Backend Developer");
   });
 });
+
+describe("a posting link that tries to reach an internal address", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("does not follow a redirect to the cloud metadata address", async () => {
+    const spy = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } }));
+    expect(await fetchJobAdPage("https://example.com/job/redirects", true, 3)).toEqual({ text: null, blocked: false });
+    expect(spy).toHaveBeenCalledTimes(1); // the internal address was never requested, and it was not retried
+  });
+});

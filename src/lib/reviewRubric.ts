@@ -155,6 +155,20 @@ const byId = new Map(CRITERIA.map((c) => [c.id, c]));
 const POINTS: Record<Verdict, number> = { pass: 1, partial: 0.5, fail: 0 };
 const WEAK = /^(responsible for|helped with|worked on|duties included|tasked with|in charge of|i\s)/i;
 
+/**
+ * True when a bullet states a result with a number: "670+ users", "cut costs 40%", "$2M", "a team of 5", "22 migrations".
+ * Digits that belong to a name do not count ("S3", "EC2", "ES6", "Web3", "3D", "K8s"), and neither does a bare year ("since 2023").
+ */
+export function hasResultNumber(bullet: string): boolean {
+  const re = /(?<![\p{L}\d])(\$?)(\d[\d.,]*)([%+]|[kKmMbBxX](?![\p{L}]))?(?![\p{L}])/gu;
+  for (const m of bullet.matchAll(re)) {
+    const [, money, digits, suffix] = m;
+    const bareYear = !money && !suffix && /^(19|20)\d{2}$/.test(digits);
+    if (!bareYear) return true;
+  }
+  return false;
+}
+
 const bulletsOf = (j: JobEntry) => (j.accomplishments ?? []).map((b) => b.trim()).filter(Boolean);
 const startKey = (j: { startDate?: string }) => (/^\d{4}-\d{2}$/.test(j.startDate ?? "") ? j.startDate! : "");
 
@@ -344,7 +358,7 @@ function evalAuto(id: string, p: ProfileData, fit?: PageFit | null, template = "
     }
     case "numbers": {
       if (all.length === 0) return null;
-      const share = all.filter((b) => /\d/.test(b)).length / all.length;
+      const share = all.filter(hasResultNumber).length / all.length;
       const verdict: Verdict = share >= 0.3 ? "pass" : share >= 0.1 ? "partial" : "fail";
       return { verdict, reason: `${Math.round(share * 100)}% of your recent bullets contain a number.` };
     }

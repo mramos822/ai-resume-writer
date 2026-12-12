@@ -1,4 +1,5 @@
 import { isSafePublicUrl } from "@/lib/safeUrl";
+import { BlockedUrlError, safeFetch } from "@/lib/safeFetch";
 import { structuredPay } from "@/lib/ingest/pay";
 // src/lib/jobAdText.ts
 // The LLM cannot browse, so job-ad URLs are downloaded and stripped to text server-side.
@@ -113,10 +114,11 @@ export async function fetchJobAdPage(url: string, keepLines = false, tries = 3):
   for (const target of targets) {
     for (let attempt = 0; attempt < tries; attempt++) {
       try {
-        const res = await fetch(target, {
+        // safeFetch refuses internal addresses and checks every redirect (a plain fetch followed them all without looking)
+        const res = await safeFetch(target, {
           headers: { "User-Agent": "Mozilla/5.0 (compatible; ResumeWriter/1.0)" },
           signal: AbortSignal.timeout(8000),
-        });
+        }, { maxHops: 5 });
         // 401, 403 and 429 are the site saying no to a program (Indeed answers 401, OCC and Glassdoor 403): it is not insisted on. A 503 only when it is a check.
         if (res.status === 401 || res.status === 403 || res.status === 429) return { text: null, blocked: true };
         if (res.status === 503) {
@@ -132,7 +134,8 @@ export async function fetchJobAdPage(url: string, keepLines = false, tries = 3):
           // Login walls and empty pages carry no job description
           if (text.length >= 300 && !/sign in|join now|log in/i.test(text.slice(0, 400))) return { text, blocked: false };
         }
-      } catch {
+      } catch (e) {
+        if (e instanceof BlockedUrlError) break; // an internal address (or a redirect to one): trying again would not change it
         // timeout / network error: fall through to retry
       }
       await sleep(600);

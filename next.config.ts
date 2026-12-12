@@ -1,5 +1,6 @@
 // next.config.ts
 import withPWA from "next-pwa";
+import defaultCache from "next-pwa/cache";
 import path from "path";
 import type { NextConfig } from "next";
 
@@ -49,4 +50,8 @@ export default process.env.NODE_ENV === "development"
       dest: "public",
       register: true,
       skipWaiting: true,
+      // next-pwa's defaults keep every GET /api/* answer for 24 hours and serve it when the network is slow. The browser cache is keyed by
+      // address, not by who is signed in, so on a shared computer the next person could be shown the previous person's profile or resumes.
+      // The API is never cached: its rule ("apis") is taken out and everything else stays as it was.
+      runtimeCaching: (defaultCache as { options?: { cacheName?: string } }[]).filter((rule) => rule.options?.cacheName !== "apis"),
     })(nextConfig);
