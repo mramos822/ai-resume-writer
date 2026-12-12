@@ -19,6 +19,10 @@ export default function Providers({ children, locale }: { children: React.ReactN
       if (list.length > 0 && "caches" in window) caches.keys().then((keys) => keys.forEach((k) => void caches.delete(k)));
     }).catch(() => {});
   }, []);
+  // Earlier versions kept the answers of the API in this browser ("apis" cache, up to a day): remove what is left of it so none of it is ever shown.
+  useEffect(() => {
+    if (typeof window !== "undefined" && "caches" in window) caches.delete("apis").catch(() => {});
+  }, []);
   return (
     <LocaleProvider locale={locale}>
       <AuthProvider>

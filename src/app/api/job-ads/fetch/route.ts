@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { authUid, errorResponse } from "@/lib/apiAuth";
 import { isSafePublicUrl } from "@/lib/safeUrl";
+import { BlockedUrlError, safeFetch } from "@/lib/safeFetch";
 
 export async function GET(request: Request) {
   try {
@@ -19,16 +20,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    // follow redirects by hand (at most 3), checking every hop: a public page must not be able to bounce us to an internal address
-    let url = targetUrl;
-    let res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
-    for (let hop = 0; hop < 3 && res.status >= 300 && res.status < 400; hop++) {
-      const next = res.headers.get("location");
-      if (!next) break;
-      url = new URL(next, url).toString();
-      if (!isSafePublicUrl(url)) return NextResponse.json({ error: "That link can't be opened." }, { status: 400 });
-      res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
-    }
+    // safeFetch checks what the name resolves to and every redirect (at most 3): a public page must not be able to bounce us to an internal address
+    const res = await safeFetch(targetUrl, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) {
       return NextResponse.json(
         { error: `Failed to fetch (${res.status})` },
@@ -40,6 +33,7 @@ export async function GET(request: Request) {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
   } catch (error) {
+    if (error instanceof BlockedUrlError) return NextResponse.json({ error: "That link can't be opened." }, { status: 400 });
     console.error("Job link fetch failed", (error as Error).name);
     return NextResponse.json({ error: "We couldn't open that link. Paste the job text instead." }, { status: 502 });
   }
