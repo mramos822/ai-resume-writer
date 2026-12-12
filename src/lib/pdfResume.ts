@@ -19,7 +19,7 @@ import { formatPeriod, type ResumeLang } from "@/lib/dateFormat";
 import { formatContactPhone } from "@/lib/phone";
 import { levelFraction } from "@/lib/languages";
 import { skillLevel } from "@/lib/skillLevels";
-import { displayUrl, labeledLink, shortContactLink } from "@/lib/links";
+import { displayUrl, hrefOf, labeledLink, shortContactLink } from "@/lib/links";
 import { TEMPLATE_IDS, PHOTO_RADIUS, asTemplateId, photoShapeOf, supportsPhoto, type PhotoShape, type TemplateId } from "@/lib/templates";
 import { SECTION_ICONS, type SectionIconKey } from "@/lib/sectionIcons";
 import type { ProfileData, JobEntry, EducationEntry, ProjectEntry } from "@/context/profileContext";
@@ -123,7 +123,93 @@ class Pen {
   spans?: [number, number][];
   cards?: { y0: number; y1: number }[];
 
+  /** The text of a contact line or project link as it is drawn -> where a click on it goes (a web address or mailto:). */
+  hrefs = new Map<string, string>();
+  /** The part of the drawing (in y) that lands on the page being made: a link outside it would float over the margin. */
+  visible?: [number, number];
+
   constructor(public doc: Doc, public k: number, public floor: number = FONT_FLOOR) {}
+
+  /** Learn which texts of this profile are links, so every look makes them clickable without drawing them differently. */
+  setLinks(p: ProfileData) {
+    this.hrefs.clear();
+    const add = (text: string, href: string) => {
+      if (text && href) this.hrefs.set(text, href);
+    };
+    const email = clean(p.contactInfo?.email);
+    if (email && !/\s/.test(email)) add(email, `mailto:${email}`);
+    for (const l of linksOf(p)) {
+      const href = hrefOf(l.url);
+      add(displayUrl(l.url), href);
+      add(shortContactLink(l.url), href);
+    }
+    for (const pr of p.projects ?? []) add(displayUrl(clean(pr.link)), hrefOf(clean(pr.link)));
+  }
+
+  private onPage(y: number): boolean {
+    return !this.visible || (y >= this.visible[0] && y <= this.visible[1]);
+  }
+
+  /** The link for a text that is, as a whole, one link (a contact item on its own line), when it is on the page being drawn. */
+  private linkFor(text: string, y: number): string | undefined {
+    const href = this.hrefs.get(text.trim());
+    return href && this.onPage(y) ? href : undefined;
+  }
+
+  /**
+   * A line like "Newark, NJ  |  me@mail.com  |  github.com/me" is one piece of text, but only the email and the address are links.
+   * Once the text is drawn, put a link over exactly those words: find them, work out the lines the text wrapped into and where each
+   * word stands on its line (left, centered or right), and lay one link rectangle per line over it. The look does not change.
+   */
+  private linkWithin(text: string, x: number, y: number, width: number, s: Style) {
+    if (!this.hrefs.size || !this.onPage(y)) return;
+    const isWordChar = (ch: string | undefined) => !!ch && /[\p{L}\p{N}_/@.-]/u.test(ch);
+    const hits: { from: number; to: number; href: string }[] = [];
+    // longest keys first, so "linkedin.com/in/sam" wins over the "in/sam" inside it
+    for (const [key, href] of [...this.hrefs].sort((a, b) => b[0].length - a[0].length)) {
+      for (let i = text.indexOf(key); i >= 0; i = text.indexOf(key, i + key.length)) {
+        const to = i + key.length;
+        if (isWordChar(text[i - 1]) || isWordChar(text[to])) continue; // part of a longer word or address
+        if (hits.some((h) => i < h.to && to > h.from)) continue;
+        hits.push({ from: i, to, href });
+      }
+    }
+    if (!hits.length) return;
+
+    // the lines, breaking at spaces the way the text did
+    const lines: { from: number; to: number }[] = [];
+    let start = 0;
+    let lastBreak = -1;
+    for (let i = 0; i <= text.length; i++) {
+      const atEnd = i === text.length;
+      if (!atEnd && text[i] !== " ") continue;
+      if (this.widthOf(text.slice(start, i), s) > width && lastBreak > start) {
+        lines.push({ from: start, to: lastBreak });
+        start = lastBreak;
+        while (text[start] === " ") start++;
+      }
+      lastBreak = i;
+      if (atEnd) lines.push({ from: start, to: text.length });
+    }
+
+    this.apply(s, text);
+    const lineH = this.doc.currentLineHeight(true);
+    const pitch = lineH + (s.gap ?? 1.5) * this.k;
+    const align = s.align ?? "left";
+    lines.forEach((ln, row) => {
+      const shown = text.slice(ln.from, ln.to).replace(/\s+$/, "");
+      const lw = this.widthOf(shown, s);
+      const x0 = align === "center" ? x + (width - lw) / 2 : align === "right" ? x + width - lw : x;
+      for (const h of hits) {
+        const a = Math.max(h.from, ln.from);
+        const b = Math.min(h.to, ln.from + shown.length);
+        if (b <= a) continue;
+        const left = x0 + this.widthOf(text.slice(ln.from, a), s);
+        const w = this.widthOf(text.slice(a, b), s);
+        this.doc.link(left, y + row * pitch, w, lineH, h.href);
+      }
+    });
+  }
 
   /** The scale of the TEXT: the layout may shrink with `k`, the letters stop at the floor. */
   get fk(): number {
@@ -196,7 +282,11 @@ class Pen {
       align: s.align ?? "left",
       lineGap: (s.gap ?? 1.5) * this.k,
       characterSpacing: trackingOf(s.spacing, s.size) * this.fk,
+      link: this.linkFor(text, y),
     });
+    const bottom = this.doc.y;
+    if (!this.hrefs.has(text.trim())) this.linkWithin(text, x, y, width, s);
+    this.doc.y = bottom;
     this.spans?.push([y - 0.24 * s.size * this.fk, this.doc.y]); // the letters stand a little above the top of the line
     return this.doc.y;
   }
@@ -209,7 +299,7 @@ class Pen {
       this.apply(rs, right);
       // align the small right-hand text with the first line's baseline
       const dy = (ls.size - rs.size) * this.fk * 0.18;
-      this.doc.text(right, x, y + dy, { width, align: "right", lineBreak: false });
+      this.doc.text(right, x, y + dy, { width, align: "right", lineBreak: false, link: this.linkFor(right, y) });
     }
     this.spans?.push([y - 0.24 * ls.size * this.fk, bottom]);
     return bottom;
@@ -2904,6 +2994,7 @@ function drawGallery(pen: Pen, p: ProfileData, v: Gallery) {
 
 /** Draws the whole resume of a look on the pen's document. */
 function paint(pen: Pen, profile: ProfileData, template: ResumeTemplate) {
+  pen.setLinks(profile);
   if (template === "modern") drawModern(pen, profile);
   else if (template === "creative") drawCreative(pen, profile);
   else if (template === "essential") drawEssential(pen, profile);
@@ -3056,6 +3147,8 @@ async function renderPaged(profile: ProfileData, template: ResumeTemplate, k: nu
     const pen = new Pen(doc, k);
     pen.photo = photo;
     pen.shape = photoShapeOf(template);
+    // only what lands on this sheet may be a link (the other half of the drawing is clipped away)
+    pen.visible = sheet === 0 ? [0, cut] : [cut, cut + (H - TOP_NEXT)];
     paint(pen, profile, template);
     fk = pen.fk;
     doc.restore();

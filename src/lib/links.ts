@@ -27,6 +27,22 @@ export function shortContactLink(url: string): string {
   return m ? m[1] : displayUrl(url);
 }
 
+/**
+ * The address a clickable link in the PDF points to: "github.com/sam" -> "https://github.com/sam".
+ * Only http(s) is allowed (so a typed "javascript:..." never becomes a link); anything else gives "".
+ */
+export function hrefOf(raw: string): string {
+  const t = (raw || "").trim();
+  if (!t) return "";
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, "")}`;
+  try {
+    const u = new URL(withScheme);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : "";
+  } catch {
+    return "";
+  }
+}
+
 /** A link shown next to its name ("LinkedIn  in/name"): when the name already says LinkedIn, the address is only "in/name". */
 export function labeledLink(label: string, url: string): string {
   return /linkedin/i.test(label || "") ? shortContactLink(url) : displayUrl(url);
