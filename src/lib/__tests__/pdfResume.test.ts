@@ -141,3 +141,41 @@ describe("letter-spacing", () => {
     expect(trackingOf(0.2, 10)).toBe(0.2);
   });
 });
+
+describe("clickable links", () => {
+  const withLinks: ProfileData = {
+    ...base,
+    links: [
+      { label: "GitHub", url: "github.com/sam" },
+      { label: "LinkedIn", url: "https://www.linkedin.com/in/sam-ramos/" },
+      { label: "Website", url: "javascript:alert(1)" },
+    ],
+  };
+  const uris = (buf: Buffer) => [...buf.toString("latin1").matchAll(/\/URI \(([^)]*)\)/g)].map((m) => m[1]);
+
+  it.each(["modern", "classic", "creative", "essential", "executive", "tech", "sidebar"])("%s: email, GitHub and LinkedIn can be clicked", async (template) => {
+    const found = uris((await renderResumeDetailed(withLinks, template)).buffer);
+    expect(found).toContain("mailto:taylor@example.com");
+    expect(found).toContain("https://github.com/sam");
+    expect(found).toContain("https://www.linkedin.com/in/sam-ramos/");
+  });
+
+  it("never makes a link out of something that is not http(s)", async () => {
+    const found = uris((await renderResumeDetailed(withLinks, "classic")).buffer);
+    expect(found.some((u) => /javascript:/i.test(u))).toBe(false);
+  });
+  it.each(["classic", "essential", "tech", "executive"])("%s: every link rectangle sits on the page and has a size", async (template) => {
+    const text = (await renderResumeDetailed(withLinks, template)).buffer.toString("latin1");
+    const rects = [...text.matchAll(/\/Rect \[([^\]]+)\]/g)].map((m) => m[1].trim().split(/\s+/).map(Number));
+    expect(rects.length).toBeGreaterThanOrEqual(3);
+    for (const [x1, y1, x2, y2] of rects) {
+      expect([x1, y1, x2, y2].every(Number.isFinite)).toBe(true);
+      expect(x2).toBeGreaterThan(x1);
+      expect(y2).toBeGreaterThan(y1);
+      expect(x1).toBeGreaterThanOrEqual(0);
+      expect(x2).toBeLessThanOrEqual(596);
+      expect(y1).toBeGreaterThanOrEqual(0);
+      expect(y2).toBeLessThanOrEqual(843);
+    }
+  });
+});
